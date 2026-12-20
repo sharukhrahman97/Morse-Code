@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Morse Code Pocket Card</title>
+    <style>
+        :root {
+            --bg-app: #0c0e12;
+            --surface: #151921;
+            --surface-elevated: #1e2430;
+            --border-subtle: #2a3140;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --pcb-border-light: #dcd1be;
+            --pcb-border-mid: #9e937f;
+            --pcb-border-dark: #5c5345;
+            --edge-dim: #7c8799;
+            --node-fill: #181c23;
+            --node-stroke: #b0b9c8;
+            --led-green: #22ff55;
+            --led-glow: rgba(34, 255, 85, 0.78);
+            --danger: #f87171;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background: var(--bg-app);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .app-shell {
+            width: 100%;
+            max-width: 520px;
+            height: 100dvh;
+            margin: 0 auto;
+            overflow: hidden;
+            display: grid;
+            grid-template-rows: auto auto minmax(180px, 1fr) auto;
+            gap: 8px;
+            padding:
+                max(8px, env(safe-area-inset-top))
+                max(10px, env(safe-area-inset-right))
+                max(10px, env(safe-area-inset-bottom))
+                max(10px, env(safe-area-inset-left));
+        }
+
+        #screenFlash {
+            position: fixed;
+            inset: 0;
+            background: #ffffff;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 9999;
+            transition: opacity 0.04s linear;
+        }
+        #screenFlash.active { opacity: 0.78; }
+
+        #torchVideo {
+            position: fixed;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            pointer-events: none;
+            top: -10px;
+            left: -10px;
+        }
+
+        #toast {
+            position: fixed;
+            top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.94);
+            color: #e2e8f0;
+            border: 1px solid #334155;
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 1000;
+            transition: opacity 0.2s ease;
+            white-space: nowrap;
+            max-width: 92vw;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #toast.show { opacity: 1; }
+
+        .app-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 2px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .brand-led {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: var(--led-green);
+            box-shadow: 0 0 8px var(--led-glow);
+            flex-shrink: 0;
+        }
+
+        .brand-title {
+            font-size: 0.98rem;
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            color: #f8fafc;
+            white-space: nowrap;
+        }
+
+        .header-toggles {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .toggle-btn {
+            appearance: none;
+            background: var(--surface-elevated);
+            color: var(--text-muted);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 6px 10px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            touch-action: manipulation;
+            transition: background 0.12s, border-color 0.12s, color 0.12s;
+        }
+
+        .toggle-btn.active {
+            background: rgba(34, 255, 85, 0.14);
+            border-color: var(--led-green);
+            color: #bbf7d0;
+            box-shadow: 0 0 10px rgba(34, 255, 85, 0.18);
+        }
+
+        .toggle-btn.torch-active {
+            background: rgba(250, 204, 21, 0.18);
+            border-color: #facc15;
+            color: #fef08a;
+            box-shadow: 0 0 10px rgba(250, 204, 21, 0.25);
+        }
+
+        .message-bar {
+            background: var(--surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 7px 9px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            min-height: 48px;
+        }
+
+        .message-readout {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .decoded-line {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #f8fafc;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-height: 1.25em;
+            letter-spacing: 0.06em;
+            display: flex;
+            align-items: center;
+        }
+
+        .cursor-blink {
+            display: inline-block;
+            width: 2px;
+            height: 1.05em;
+            background: var(--led-green);
+            margin-left: 2px;
+            vertical-align: middle;
+            animation: blink 1s steps(1, end) infinite;
+        }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+
+        .pending-line {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.72rem;
+            color: var(--led-green);
+            min-height: 1.05em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .msg-actions {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+
+        .icon-btn {
+            appearance: none;
+            background: var(--surface-elevated);
+            color: #cbd5e1;
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 6px 9px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .icon-btn:active { transform: scale(0.95); }
+        .icon-btn.danger { color: #fca5a5; }
+
+        .card-stage {
+            width: 100%;
+            height: 100%;
+            min-height: 180px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .pcb-card {
+            position: relative;
+            height: 100%;
+            max-width: 100%;
+            aspect-ratio: 3 / 4;
+            border-radius: 18px;
+            padding: 5px;
+            background: linear-gradient(145deg, var(--pcb-border-light), var(--pcb-border-mid) 45%, var(--pcb-border-dark) 80%, var(--pcb-border-light));
+            box-shadow:
+                0 12px 28px rgba(0, 0, 0, 0.7),
+                0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+            display: flex;
+        }
+
+        .pcb-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            border-radius: 13px;
+            background:
+                radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.05), transparent 55%),
+                linear-gradient(180deg, #0d0f13 0%, #07080a 100%);
+            border: 1px solid #2b2720;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .pcb-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .edge {
+            fill: none;
+            stroke: var(--edge-dim);
+            stroke-width: 2.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            transition: stroke 0.1s ease, stroke-width 0.1s ease;
+        }
+
+        .edge.active {
+            stroke: var(--led-green);
+            stroke-width: 4;
+            filter: drop-shadow(0 0 4px var(--led-green)) drop-shadow(0 0 8px var(--led-glow));
+        }
+
+        .morse-node { cursor: pointer; }
+
+        .morse-node-shape {
+            fill: var(--node-fill);
+            stroke: var(--node-stroke);
+            stroke-width: 2;
+            transition: fill 0.1s ease, stroke 0.1s ease, filter 0.1s ease;
+        }
+
+        .morse-node.active .morse-node-shape {
+            fill: var(--led-green);
+            stroke: #eaffed;
+            filter: drop-shadow(0 0 5px var(--led-green));
+        }
+
+        .morse-node-hit { fill: transparent; }
+
+        .morse-letter {
+            fill: #e2e8f0;
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            pointer-events: none;
+            transition: fill 0.1s ease;
+        }
+
+        .morse-node.active .morse-letter {
+            fill: #ffffff;
+            filter: drop-shadow(0 0 2px var(--led-green));
+        }
+
+        .pcb-silkscreen-title {
+            fill: #c2bba9;
+            font-size: 15px;
+            font-weight: 700;
+            letter-spacing: 0.18em;
+        }
+
+        .pcb-silkscreen-sub {
+            fill: #64748b;
+            font-size: 8.5px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+        }
+
+        .bottom-dock {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            width: 100%;
+        }
+
+        .key-row {
+            display: flex;
+            gap: 8px;
+            width: 100%;
+        }
+
+        .key-btn {
+            position: relative;
+            overflow: hidden;
+            min-height: 54px;
+            border-radius: 13px;
+            font-family: inherit;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: transform 0.06s ease, box-shadow 0.06s ease, border-color 0.08s ease;
+        }
+
+        #telegraphKey {
+            flex: 2;
+            background: linear-gradient(180deg, #2c3544 0%, #19202b 100%);
+            border: 2px solid #414d61;
+            color: #f8fafc;
+            box-shadow:
+                0 4px 0 #0d1117,
+                0 6px 14px rgba(0, 0, 0, 0.45),
+                inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        }
+
+        #telegraphKey.pressed {
+            transform: translateY(3px);
+            background: linear-gradient(180deg, #163d24 0%, #0f2918 100%);
+            border-color: var(--led-green);
+            box-shadow:
+                0 1px 0 #0d1117,
+                0 0 14px rgba(34, 255, 85, 0.35),
+                inset 0 1px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        #keyProgress {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            height: 4px;
+            width: 0%;
+            background: linear-gradient(90deg, #16a34a, #22ff55);
+            box-shadow: 0 0 8px var(--led-glow);
+            pointer-events: none;
+        }
+
+        .tx-led {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #475569;
+            flex-shrink: 0;
+            transition: background 0.06s ease, box-shadow 0.06s ease;
+        }
+
+        #telegraphKey.pressed .tx-led {
+            background: var(--led-green);
+            box-shadow: 0 0 10px var(--led-green);
+        }
+
+        .key-label {
+            font-size: 0.84rem;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            white-space: nowrap;
+        }
+
+        #spaceBtn {
+            flex: 1;
+            background: linear-gradient(180deg, #233349 0%, #141e2c 100%);
+            border: 2px solid #385174;
+            color: #e2e8f0;
+            box-shadow:
+                0 4px 0 #0d1117,
+                0 6px 14px rgba(0, 0, 0, 0.45),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        }
+
+        #spaceBtn.flash {
+            transform: translateY(3px);
+            background: linear-gradient(180deg, #163d24 0%, #0f2918 100%);
+            border-color: var(--led-green);
+            box-shadow:
+                0 1px 0 #0d1117,
+                0 0 14px rgba(34, 255, 85, 0.32);
+        }
+
+        #spaceBtn.invalid {
+            transform: translateY(3px);
+            background: linear-gradient(180deg, #4b1d1d 0%, #2b1010 100%);
+            border-color: var(--danger);
+            box-shadow:
+                0 1px 0 #0d1117,
+                0 0 14px rgba(248, 113, 113, 0.32);
+        }
+
+        .space-title {
+            font-size: 0.85rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+        }
+
+        .settings-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: var(--surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 5px 9px;
+        }
+
+        .setting-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+        }
+
+        .setting-group.slider-group { flex: 1.3; }
+        .setting-group.select-group { flex: 1; justify-content: flex-end; }
+
+        .settings-row label {
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        .settings-row label span {
+            color: var(--led-green);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-weight: 700;
+        }
+
+        .settings-row input[type="range"] {
+            flex: 1;
+            min-width: 56px;
+            accent-color: var(--led-green);
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .settings-row select {
+            background: var(--surface-elevated);
+            color: var(--text-main);
+            border: 1px solid var(--border-subtle);
+            border-radius: 7px;
+            padding: 3px 6px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            font-family: inherit;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .settings-row select:focus { border-color: var(--led-green); }
+
+        .play-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .word-input {
+            flex: 1;
+            min-width: 0;
+            background: var(--surface);
+            color: var(--text-main);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 8px 11px;
+            font-size: 0.84rem;
+            font-family: inherit;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .word-input:focus { border-color: var(--led-green); }
+
+        .word-input::placeholder { color: #475569; }
+
+        .play-btn {
+            appearance: none;
+            background: linear-gradient(180deg, #1f6f3b 0%, #144d28 100%);
+            color: #ecfdf5;
+            border: 1px solid #22c55e;
+            border-radius: 10px;
+            padding: 8px 16px;
+            font-size: 0.82rem;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            touch-action: manipulation;
+            white-space: nowrap;
+        }
+
+        .play-btn.stop {
+            background: linear-gradient(180deg, #7f1d1d 0%, #521212 100%);
+            border-color: var(--danger);
+            color: #fef2f2;
+        }
+    </style>
+</head>
+<body>
+    <div id="screenFlash" aria-hidden="true"></div>
+    <video id="torchVideo" autoplay muted playsinline></video>
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <main class="app-shell">
+        <header class="app-header">
+            <div class="brand">
+                <span class="brand-led" aria-hidden="true"></span>
+                <h1 class="brand-title">MORSE CODE</h1>
+            </div>
+            <div class="header-toggles">
+                <button id="soundToggleBtn" class="toggle-btn active" type="button" aria-pressed="true">🔊 ON</button>
+                <button id="torchToggleBtn" class="toggle-btn" type="button" aria-pressed="false">🔦 OFF</button>
+            </div>
+        </header>
+
+        <section class="message-bar" aria-label="Decoded Morse message">
+            <div class="message-readout">
+                <div class="decoded-line"><span id="decodedText"></span><span class="cursor-blink" aria-hidden="true"></span></div>
+                <div id="pendingLine" class="pending-line"></div>
+            </div>
+            <div class="msg-actions">
+                <button id="backspaceBtn" class="icon-btn" type="button" aria-label="Backspace">⌫</button>
+                <button id="clearBtn" class="icon-btn danger" type="button" aria-label="Clear">Clear</button>
+            </div>
+        </section>
+
+        <section class="card-stage" aria-label="Interactive Morse Code Pocket Card">
+            <div class="pcb-card">
+                <div class="pcb-inner">
+                    <svg id="morseSvg" class="pcb-svg" viewBox="0 0 360 480" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Binary Morse Code Tree">
+                        <defs>
+                            <linearGradient id="holeRim" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#e5dcc9" />
+                                <stop offset="50%" stop-color="#9e937f" />
+                                <stop offset="100%" stop-color="#5c5345" />
+                            </linearGradient>
+                        </defs>
+
+                        <circle cx="328" cy="30" r="13" fill="#08090c" stroke="url(#holeRim)" stroke-width="3.6" />
+
+                        <text x="104" y="42" text-anchor="middle" class="pcb-silkscreen-title">MORSE</text>
+                        <text x="250" y="42" text-anchor="middle" class="pcb-silkscreen-title">CODE</text>
+
+                        <text x="86" y="64" text-anchor="middle" class="pcb-silkscreen-sub">◄ DASH (—)</text>
+                        <text x="274" y="64" text-anchor="middle" class="pcb-silkscreen-sub">DOT (•) ►</text>
+
+                        <g stroke="#d4cdc0" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                            <line x1="180" y1="98" x2="180" y2="58" />
+                            <polygon points="180,58 167,44 193,44" />
+                        </g>
+
+                        <g id="edgesLayer"></g>
+                        <g id="nodesLayer"></g>
+                    </svg>
+                </div>
+            </div>
+        </section>
+
+        <section class="bottom-dock" aria-label="Morse Key and Controls">
+            <div class="key-row">
+                <button id="telegraphKey" class="key-btn" type="button" aria-label="Telegraph key: tap for dot, hold for dash">
+                    <span class="tx-led" aria-hidden="true"></span>
+                    <span class="key-label">KEY · TAP • / HOLD —</span>
+                    <span id="keyProgress" aria-hidden="true"></span>
+                </button>
+                <button id="spaceBtn" class="key-btn" type="button" aria-label="Space: commit letter or add space">
+                    <span class="space-title">SPACE</span>
+                </button>
+            </div>
+
+            <div class="settings-row">
+                <div class="setting-group slider-group">
+                    <label for="dashThreshold">Hold Delay: <span id="dashThresholdVal">220ms</span></label>
+                    <input id="dashThreshold" type="range" min="120" max="400" step="10" value="220" />
+                </div>
+                <div class="setting-group select-group">
+                    <label for="autoPauseSelect">Letter Gap</label>
+                    <select id="autoPauseSelect" aria-label="Letter gap timing">
+                        <option value="800">0.8s</option>
+                        <option value="1200" selected>1.2s</option>
+                        <option value="1800">1.8s</option>
+                        <option value="2500">2.5s</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="play-row">
+                <input id="wordInput" class="word-input" type="text" maxlength="32" placeholder="Type a word (e.g. SOS, HELLO)…" autocomplete="off" />
+                <button id="playWordBtn" class="play-btn" type="button">▶ Play</button>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const TREE_NODES = [
+                { code: '', label: 'ROOT', x: 180, y: 98, shape: 'root', parent: null },
+                { code: '-',    label: 'T', x: 132, y: 98,  shape: 'rect',   parent: '',    lx: 132, ly: 82 },
+                { code: '--',   label: 'M', x: 84,  y: 98,  shape: 'rect',   parent: '-',   lx: 84,  ly: 82 },
+                { code: '---',  label: 'O', x: 36,  y: 98,  shape: 'rect',   parent: '--',  lx: 36,  ly: 82 },
+                { code: '--.',  label: 'G', x: 84,  y: 162, shape: 'circle', parent: '--',  lx: 103, ly: 166 },
+                { code: '--.-', label: 'Q', x: 36,  y: 162, shape: 'rect',   parent: '--.', lx: 36,  ly: 186 },
+                { code: '--..', label: 'Z', x: 84,  y: 218, shape: 'circle', parent: '--.', lx: 103, ly: 222 },
+                { code: '-.',   label: 'N', x: 132, y: 274, shape: 'circle', parent: '-',   lx: 152, ly: 278 },
+                { code: '-.-',  label: 'K', x: 84,  y: 274, shape: 'rect',   parent: '-.',  lx: 84,  ly: 258 },
+                { code: '-.--', label: 'Y', x: 36,  y: 274, shape: 'rect',   parent: '-.-', lx: 36,  ly: 258 },
+                { code: '-.-.', label: 'C', x: 84,  y: 330, shape: 'circle', parent: '-.-', lx: 103, ly: 334 },
+                { code: '-..',  label: 'D', x: 132, y: 386, shape: 'circle', parent: '-.',  lx: 152, ly: 390 },
+                { code: '-..-', label: 'X', x: 74,  y: 386, shape: 'rect',   parent: '-..', lx: 46,  ly: 390 },
+                { code: '-...', label: 'B', x: 132, y: 444, shape: 'circle', parent: '-..', lx: 108, ly: 448 },
+                { code: '.',    label: 'E', x: 222, y: 98,  shape: 'circle', parent: '',    lx: 222, ly: 80 },
+                { code: '..',   label: 'I', x: 262, y: 98,  shape: 'circle', parent: '.',   lx: 262, ly: 80 },
+                { code: '...',  label: 'S', x: 302, y: 98,  shape: 'circle', parent: '..',  lx: 302, ly: 80 },
+                { code: '....', label: 'H', x: 340, y: 98,  shape: 'circle', parent: '...', lx: 340, ly: 80 },
+                { code: '..-',  label: 'U', x: 262, y: 162, shape: 'rect',   parent: '..',  lx: 241, ly: 166 },
+                { code: '..-.', label: 'F', x: 262, y: 218, shape: 'circle', parent: '..-', lx: 241, ly: 222 },
+                { code: '...-', label: 'V', x: 302, y: 162, shape: 'rect',   parent: '...', lx: 325, ly: 166 },
+                { code: '.-',   label: 'A', x: 222, y: 274, shape: 'rect',   parent: '.',   lx: 201, ly: 278 },
+                { code: '.-.',  label: 'R', x: 276, y: 274, shape: 'circle', parent: '.-',  lx: 276, ly: 298 },
+                { code: '.-..', label: 'L', x: 326, y: 274, shape: 'circle', parent: '.-.', lx: 326, ly: 298 },
+                { code: '.--',  label: 'W', x: 222, y: 386, shape: 'rect',   parent: '.-',  lx: 199, ly: 390 },
+                { code: '.--.', label: 'P', x: 280, y: 386, shape: 'circle', parent: '.--', lx: 304, ly: 390 },
+                { code: '.---', label: 'J', x: 222, y: 444, shape: 'rect',   parent: '.--', lx: 248, ly: 448 }
+            ];
+
+            const NODE_MAP = {};
+            const CODE_TO_LETTER = {};
+            const LETTER_TO_CODE = {};
+
+            TREE_NODES.forEach(n => {
+                NODE_MAP[n.code] = n;
+                if (n.code !== '' && n.label) {
+                    CODE_TO_LETTER[n.code] = n.label;
+                    LETTER_TO_CODE[n.label] = n.code;
+                }
+            });
+
+            const edgesLayer = document.getElementById('edgesLayer');
+            const nodesLayer = document.getElementById('nodesLayer');
+            const torchToggleBtn = document.getElementById('torchToggleBtn');
+            const soundToggleBtn = document.getElementById('soundToggleBtn');
+            const torchVideo = document.getElementById('torchVideo');
+            const screenFlash = document.getElementById('screenFlash');
+            const toastEl = document.getElementById('toast');
+
+            const decodedTextEl = document.getElementById('decodedText');
+            const pendingLineEl = document.getElementById('pendingLine');
+            const backspaceBtn = document.getElementById('backspaceBtn');
+            const clearBtn = document.getElementById('clearBtn');
+
+            const telegraphKey = document.getElementById('telegraphKey');
+            const keyProgressEl = document.getElementById('keyProgress');
+            const spaceBtn = document.getElementById('spaceBtn');
+
+            const dashThresholdInput = document.getElementById('dashThreshold');
+            const dashThresholdVal = document.getElementById('dashThresholdVal');
+            const autoPauseSelect = document.getElementById('autoPauseSelect');
+
+            const wordInput = document.getElementById('wordInput');
+            const playWordBtn = document.getElementById('playWordBtn');
+
+            let audioCtx = null;
+            let soundEnabled = true;
+
+            let torchEnabled = false;
+            let torchStream = null;
+            let torchTrack = null;
+            let hardwareTorchSupported = false;
+
+            let dashThresholdMs = 220;
+            let autoPauseMs = 1200;
+            let autoPauseTimer = null;
+
+            let isKeyDown = false;
+            let keyDownAt = 0;
+            let activePointerId = null;
+            let activeOsc = null;
+            let activeGain = null;
+
+            let pendingCode = '';
+            let capturedText = '';
+            let isPlayingWord = false;
+            let playbackCancel = false;
+            let toastTimer = null;
+            let spaceFlashTimer = null;
+
+            const edgeEls = {};
+            const nodeEls = {};
+
+            function showToast(msg) {
+                if (!toastEl) return;
+                toastEl.textContent = msg;
+                toastEl.classList.add('show');
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+            }
+
+            function getAudioContext() {
+                try {
+                    if (!audioCtx) {
+                        const AC = window.AudioContext || window.webkitAudioContext;
+                        if (AC) audioCtx = new AC();
+                    }
+                    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+                    return audioCtx;
+                } catch (_) { return null; }
+            }
+
+            function startTone() {
+                if (!soundEnabled) return;
+                try {
+                    const ctx = getAudioContext();
+                    if (!ctx) return;
+                    stopTone();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(650, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.28, ctx.currentTime + 0.008);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    activeOsc = osc;
+                    activeGain = gain;
+                } catch (_) {}
+            }
+
+            function stopTone() {
+                try {
+                    if (activeOsc && activeGain && audioCtx) {
+                        const now = audioCtx.currentTime;
+                        activeGain.gain.cancelScheduledValues(now);
+                        activeGain.gain.setValueAtTime(Math.max(activeGain.gain.value, 0.001), now);
+                        activeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
+                        activeOsc.stop(now + 0.02);
+                    }
+                } catch (_) {} finally {
+                    activeOsc = null;
+                    activeGain = null;
+                }
+            }
+
+            async function enableTorchMode() {
+                torchEnabled = true;
+                torchToggleBtn.classList.add('torch-active');
+                torchToggleBtn.setAttribute('aria-pressed', 'true');
+                torchToggleBtn.textContent = '🔦 ON';
+                hardwareTorchSupported = false;
+
+                try {
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                        showToast('Camera torch unavailable — using screen flash');
+                        return;
+                    }
+                    torchStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                    torchVideo.srcObject = torchStream;
+                    await torchVideo.play().catch(() => {});
+
+                    const tracks = torchStream.getVideoTracks();
+                    if (tracks.length > 0) {
+                        torchTrack = tracks[0];
+                        const caps = typeof torchTrack.getCapabilities === 'function' ? torchTrack.getCapabilities() : {};
+                        if (caps && 'torch' in caps) {
+                            hardwareTorchSupported = true;
+                            showToast('Torch Mode ON (Hardware LED)');
+                            return;
+                        }
+                    }
+                    showToast('No LED torch detected — using screen flash');
+                } catch (_) {
+                    showToast('Torch blocked — using screen flash');
+                }
+            }
+
+            function disableTorchMode() {
+                torchEnabled = false;
+                torchToggleBtn.classList.remove('torch-active');
+                torchToggleBtn.setAttribute('aria-pressed', 'false');
+                torchToggleBtn.textContent = '🔦 OFF';
+                setTorch(false);
+                try {
+                    if (torchStream) torchStream.getTracks().forEach(t => t.stop());
+                } catch (_) {}
+                torchStream = null;
+                torchTrack = null;
+                hardwareTorchSupported = false;
+                if (torchVideo) torchVideo.srcObject = null;
+            }
+
+            function setTorch(on) {
+                try {
+                    if (!torchEnabled && on) return;
+                    if (hardwareTorchSupported && torchTrack) {
+                        torchTrack.applyConstraints({ advanced: [{ torch: Boolean(on) }] }).catch(() => {
+                            if (screenFlash) screenFlash.classList.toggle('active', Boolean(on));
+                        });
+                    } else if (screenFlash) {
+                        screenFlash.classList.toggle('active', Boolean(on));
+                    }
+                } catch (_) {
+                    if (screenFlash) screenFlash.classList.toggle('active', Boolean(on));
+                }
+            }
+
+            function cancelAutoPause() {
+                if (autoPauseTimer) {
+                    clearTimeout(autoPauseTimer);
+                    autoPauseTimer = null;
+                }
+                keyProgressEl.style.transition = 'none';
+                keyProgressEl.style.width = '0%';
+            }
+
+            function startAutoPause() {
+                cancelAutoPause();
+                if (!pendingCode) return;
+
+                requestAnimationFrame(() => {
+                    keyProgressEl.style.transition = `width ${autoPauseMs}ms linear`;
+                    keyProgressEl.style.width = '100%';
+                });
+
+                autoPauseTimer = setTimeout(() => {
+                    autoPauseTimer = null;
+                    // FIX: auto-commit does NOT flash SPACE (that was the bug)
+                    commitPendingLetter(false);
+                    keyProgressEl.style.transition = 'none';
+                    keyProgressEl.style.width = '0%';
+                }, autoPauseMs);
+            }
+
+            function buildTreeSVG() {
+                const NS = 'http://www.w3.org/2000/svg';
+                edgesLayer.innerHTML = '';
+                nodesLayer.innerHTML = '';
+
+                for (const node of TREE_NODES) {
+                    if (node.parent === null) continue;
+                    const p = NODE_MAP[node.parent];
+                    if (!p) continue;
+
+                    const d = (p.y === node.y || p.x === node.x)
+                        ? `M ${p.x} ${p.y} L ${node.x} ${node.y}`
+                        : `M ${p.x} ${p.y} L ${p.x} ${node.y} L ${node.x} ${node.y}`;
+
+                    const path = document.createElementNS(NS, 'path');
+                    path.setAttribute('d', d);
+                    path.setAttribute('id', `edge-${node.label}`);
+                    path.setAttribute('class', 'edge');
+                    path.setAttribute('data-code', node.code);
+                    path.setAttribute('data-edge', `${p.label}->${node.label}`);
+                    edgesLayer.appendChild(path);
+                    edgeEls[node.code] = path;
+
+                    path.style.cursor = 'pointer';
+                    path.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        handleNodeActivate(node);
+                    });
+                }
+
+                for (const node of TREE_NODES) {
+                    if (node.code === '' || !node.label) continue;
+                    const g = document.createElementNS(NS, 'g');
+                    g.setAttribute('class', 'morse-node');
+                    g.setAttribute('data-code', node.code);
+                    g.setAttribute('role', 'button');
+                    g.setAttribute('aria-label', `Letter ${node.label}, Morse ${node.code}`);
+
+                    if (node.shape === 'rect') {
+                        const rect = document.createElementNS(NS, 'rect');
+                        rect.setAttribute('x', node.x - 12.5);
+                        rect.setAttribute('y', node.y - 6.5);
+                        rect.setAttribute('width', 25);
+                        rect.setAttribute('height', 13);
+                        rect.setAttribute('rx', 2.5);
+                        rect.setAttribute('class', 'morse-node-shape');
+                        g.appendChild(rect);
+                    } else {
+                        const circle = document.createElementNS(NS, 'circle');
+                        circle.setAttribute('cx', node.x);
+                        circle.setAttribute('cy', node.y);
+                        circle.setAttribute('r', 8.5);
+                        circle.setAttribute('class', 'morse-node-shape');
+                        g.appendChild(circle);
+                    }
+
+                    const text = document.createElementNS(NS, 'text');
+                    text.setAttribute('x', node.lx);
+                    text.setAttribute('y', node.ly);
+                    text.setAttribute('text-anchor', 'middle');
+                    text.setAttribute('class', 'morse-letter');
+                    text.textContent = node.label;
+                    g.appendChild(text);
+
+                    const hit = document.createElementNS(NS, 'circle');
+                    hit.setAttribute('cx', node.x);
+                    hit.setAttribute('cy', node.y);
+                    hit.setAttribute('r', 20);
+                    hit.setAttribute('class', 'morse-node-hit');
+                    g.appendChild(hit);
+
+                    g.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        handleNodeActivate(node);
+                    });
+
+                    nodesLayer.appendChild(g);
+                    nodeEls[node.code] = g;
+                }
+            }
+
+            function handleNodeActivate(node) {
+                if (isPlayingWord) stopWordPlayback();
+                cancelAutoPause();
+                pendingCode = '';
+                highlightPath(node.code);
+                pendingLineEl.textContent = `${node.label} (${node.code})`;
+                playMorseSequence(node.code);
+
+                capturedText += node.label;
+                updateReadout();
+                // Node click is a deliberate user action → flash SPACE
+                flashSpace(false);
+            }
+
+            function highlightPath(code) {
+                for (const el of Object.values(edgeEls)) el.classList.remove('active');
+                for (const el of Object.values(nodeEls)) el.classList.remove('active');
+                if (!code) return;
+
+                let prefix = '';
+                for (let i = 0; i < code.length; i++) {
+                    prefix += code[i];
+                    if (edgeEls[prefix]) edgeEls[prefix].classList.add('active');
+                    if (nodeEls[prefix]) nodeEls[prefix].classList.add('active');
+                }
+            }
+
+            function updateReadout() {
+                decodedTextEl.textContent = capturedText;
+                if (pendingCode) {
+                    const match = CODE_TO_LETTER[pendingCode];
+                    pendingLineEl.textContent = `${pendingCode} → ${match || '?'}`;
+                } else {
+                    pendingLineEl.textContent = '';
+                }
+            }
+
+            function sleep(ms) {
+                return new Promise(resolve => setTimeout(resolve, ms));
+            }
+
+            async function playMorseSequence(code, onEachStep) {
+                const unit = 95;
+                let prefix = '';
+                for (let i = 0; i < code.length; i++) {
+                    if (playbackCancel) break;
+                    const sym = code[i];
+                    prefix += sym;
+                    if (onEachStep) onEachStep(prefix);
+                    const duration = sym === '-' ? unit * 3 : unit;
+                    startTone();
+                    if (torchEnabled) setTorch(true);
+                    await sleep(duration);
+                    stopTone();
+                    setTorch(false);
+                    if (i < code.length - 1) await sleep(unit);
+                }
+            }
+
+            function stopWordPlayback() {
+                playbackCancel = true;
+                isPlayingWord = false;
+                stopTone();
+                setTorch(false);
+                playWordBtn.textContent = '▶ Play';
+                playWordBtn.classList.remove('stop');
+            }
+
+            async function playWord() {
+                if (isPlayingWord) {
+                    stopWordPlayback();
+                    return;
+                }
+                const raw = (wordInput.value || '').toUpperCase().replace(/[^A-Z\s]/g, '').trim();
+                if (!raw) {
+                    showToast('Type a word like SOS or HELLO');
+                    return;
+                }
+
+                cancelAutoPause();
+                isPlayingWord = true;
+                playbackCancel = false;
+                pendingCode = '';
+                playWordBtn.textContent = '■ Stop';
+                playWordBtn.classList.add('stop');
+
+                for (let i = 0; i < raw.length; i++) {
+                    if (playbackCancel) break;
+                    const ch = raw[i];
+                    if (ch === ' ') {
+                        highlightPath('');
+                        pendingLineEl.textContent = '[space]';
+                        await sleep(360);
+                        continue;
+                    }
+                    const code = LETTER_TO_CODE[ch];
+                    if (!code) continue;
+                    pendingLineEl.textContent = `${ch} (${code})`;
+                    await playMorseSequence(code, (prefix) => highlightPath(prefix));
+                    await sleep(240);
+                }
+
+                stopWordPlayback();
+                updateReadout();
+            }
+
+            function handleKeyDown() {
+                if (isKeyDown) return;
+                if (isPlayingWord) stopWordPlayback();
+                cancelAutoPause();
+                isKeyDown = true;
+                keyDownAt = performance.now();
+                telegraphKey.classList.add('pressed');
+                startTone();
+                if (torchEnabled) setTorch(true);
+            }
+
+            function handleKeyUp() {
+                if (!isKeyDown) return;
+                isKeyDown = false;
+                const elapsed = performance.now() - keyDownAt;
+                telegraphKey.classList.remove('pressed');
+                stopTone();
+                setTorch(false);
+
+                const symbol = elapsed >= dashThresholdMs ? '-' : '.';
+                pendingCode += symbol;
+                highlightPath(pendingCode);
+                updateReadout();
+                startAutoPause();
+            }
+
+            function flashSpace(isInvalid) {
+                if (spaceFlashTimer) {
+                    clearTimeout(spaceFlashTimer);
+                    spaceFlashTimer = null;
+                }
+                spaceBtn.classList.remove('flash', 'invalid');
+                spaceBtn.classList.add(isInvalid ? 'invalid' : 'flash');
+                spaceFlashTimer = setTimeout(() => {
+                    spaceBtn.classList.remove('flash', 'invalid');
+                    spaceFlashTimer = null;
+                }, 180);
+            }
+
+            // FIX: flash parameter — auto-commit passes false (no flash)
+            function commitPendingLetter(shouldFlash = true) {
+                if (!pendingCode) return false;
+                const letter = CODE_TO_LETTER[pendingCode];
+                capturedText += letter || '?';
+                if (shouldFlash) flashSpace(!letter);
+                pendingCode = '';
+                highlightPath('');
+                updateReadout();
+                return true;
+            }
+
+            function handleSpace() {
+                if (isPlayingWord) stopWordPlayback();
+                if (isKeyDown) handleKeyUp();
+                cancelAutoPause();
+
+                if (pendingCode.length > 0) {
+                    commitPendingLetter(true); // manual SPACE → flash
+                } else {
+                    if (capturedText.length > 0 && !capturedText.endsWith(' ')) {
+                        capturedText += ' ';
+                        updateReadout();
+                    }
+                    flashSpace(false);
+                }
+            }
+
+            function handleBackspace() {
+                cancelAutoPause();
+                if (pendingCode.length > 0) {
+                    pendingCode = pendingCode.slice(0, -1);
+                    highlightPath(pendingCode);
+                } else if (capturedText.length > 0) {
+                    capturedText = capturedText.slice(0, -1);
+                }
+                updateReadout();
+            }
+
+            telegraphKey.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                activePointerId = e.pointerId;
+                try { telegraphKey.setPointerCapture(e.pointerId); } catch (_) {}
+                handleKeyDown();
+            });
+
+            const endPointerKey = (e) => {
+                if (activePointerId !== null && e.pointerId !== activePointerId) return;
+                activePointerId = null;
+                handleKeyUp();
+            };
+
+            telegraphKey.addEventListener('pointerup', endPointerKey);
+            telegraphKey.addEventListener('pointercancel', endPointerKey);
+            telegraphKey.addEventListener('pointerleave', (e) => {
+                if (isKeyDown && activePointerId === e.pointerId) {
+                    activePointerId = null;
+                    handleKeyUp();
+                }
+            });
+
+            spaceBtn.addEventListener('click', handleSpace);
+            backspaceBtn.addEventListener('click', handleBackspace);
+
+            clearBtn.addEventListener('click', () => {
+                if (isPlayingWord) stopWordPlayback();
+                cancelAutoPause();
+                stopTone();
+                setTorch(false);
+                pendingCode = '';
+                capturedText = '';
+                if (spaceFlashTimer) {
+                    clearTimeout(spaceFlashTimer);
+                    spaceFlashTimer = null;
+                }
+                spaceBtn.classList.remove('flash', 'invalid');
+                highlightPath('');
+                updateReadout();
+            });
+
+            dashThresholdInput.addEventListener('input', () => {
+                dashThresholdMs = Number(dashThresholdInput.value);
+                dashThresholdVal.textContent = `${dashThresholdMs}ms`;
+            });
+
+            autoPauseSelect.addEventListener('change', () => {
+                autoPauseMs = Number(autoPauseSelect.value);
+                cancelAutoPause();
+                if (pendingCode) startAutoPause();
+            });
+
+            soundToggleBtn.addEventListener('click', () => {
+                soundEnabled = !soundEnabled;
+                soundToggleBtn.classList.toggle('active', soundEnabled);
+                soundToggleBtn.setAttribute('aria-pressed', String(soundEnabled));
+                soundToggleBtn.textContent = soundEnabled ? '🔊 ON' : '🔇 OFF';
+                if (!soundEnabled) stopTone();
+            });
+
+            torchToggleBtn.addEventListener('click', () => {
+                torchEnabled ? disableTorchMode() : enableTorchMode();
+            });
+
+            playWordBtn.addEventListener('click', playWord);
+            wordInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    playWord();
+                }
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if (document.activeElement === wordInput) return;
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                    if (!e.repeat) handleKeyDown();
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSpace();
+                } else if (e.key === 'Backspace') {
+                    e.preventDefault();
+                    handleBackspace();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (document.activeElement === wordInput) return;
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                    handleKeyUp();
+                }
+            });
+
+            buildTreeSVG();
+            highlightPath('');
+            updateReadout();
+        });
+    </script>
+</body>
+</html>
